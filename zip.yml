@@ -1,0 +1,47 @@
+name: Create repo from ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'React App.zip'
+
+jobs:
+  create-repo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the ZIP's source commit
+        uses: actions/checkout@v4
+        with:
+          ref: 4fa92caf9a51d8e6c2cd45fe0b3e59707c541845
+
+      - name: Unpack ZIP and create destination repository
+        env:
+          GH_TOKEN: ${{ secrets.REPO_CREATION_TOKEN }}
+          TARGET_REPO: ${{ vars.TARGET_REPO }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$TARGET_REPO" ]]; then
+            echo "Set the TARGET_REPO repository variable to OWNER/REPO."
+            exit 1
+          fi
+
+          workdir="$(mktemp -d)"
+          mkdir -p "$workdir/unpacked" "$workdir/project"
+
+          unzip -q "React App.zip" -d "$workdir/unpacked"
+          cp -a "$workdir/unpacked/." "$workdir/project/"
+
+          git -C "$workdir/project" init -b main
+          git -C "$workdir/project" config user.email "github-actions@users.noreply.github.com"
+          git -C "$workdir/project" config user.name "github-actions"
+          git -C "$workdir/project" add .
+          git -C "$workdir/project" commit -m "Import project from ZIP"
+
+          gh repo create "$TARGET_REPO" \
+            --private \
+            --source "$workdir/project" \
+            --remote origin \
+            --push
